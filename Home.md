@@ -45,4 +45,4 @@ sistema responde como se espera desde su interfaz pública HTTP.
 - [[Matriz de pruebas]]
 - [[Cobertura con JaCoCo]]
 - [[Gestion de defectos]]
-- [[Reflexion final]]
+- [[Reflexión final]]
