@@ -26,6 +26,20 @@ Tres decisiones de diseño que conviene notar:
 
 **3. `RANDOM_PORT` en vez de puerto fijo.** Un puerto fijo haría fallar la prueba si algo más está escuchando en 8080, que es justo lo que pasa si alguien dejó la aplicación corriendo mientras prueba con Postman.
 
+## El método auxiliar
+
+Las cinco pruebas comparten el mismo envío:
+
+```java
+private ResponseEntity<String> register(String json) {
+    HttpHeaders headers = new HttpHeaders();
+    headers.setContentType(MediaType.APPLICATION_JSON);
+    return rest.postForEntity("/register", new HttpEntity<>(json, headers), String.class);
+}
+```
+
+El `Content-Type: application/json` es explícito. Sin esa cabecera el servidor rechaza la petición antes de llegar al controlador — es la misma configuración que hay que poner a mano al reproducir estos casos en Postman.
+
 ## Aserciones reales, no la palabra clave `assert`
 
 Todas las pruebas usan `assertEquals` de JUnit, nunca la palabra clave `assert` de Java. La diferencia importa:
@@ -93,9 +107,4 @@ Vale la pena notar por qué estas tres devuelven **200 y no un código de error*
 
 ## Resultado de la ejecución
 
-```
-[INFO] Running edu.unisabana.tyvs.registry.delivery.rest.RegistryControllerIT
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.617 s
-```
-
-Las 5 pruebas pasan dentro del bloque de 21 que ejecuta Failsafe en `mvn verify`.
+Se ejecutan con `mvn verify`. Failsafe solo recoge `*IT.java`, así que con `mvn test` estas cinco pruebas **no se ejecutan** — la convención de nombres es lo que las mantiene fuera del ciclo rápido.
