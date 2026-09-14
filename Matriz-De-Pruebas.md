@@ -17,7 +17,7 @@
 | Duplicado por HTTP | POST /register dos veces con el mismo id | 200 OK, body DUPLICATED | HTTP | RegistryControllerIT.shouldReturnDuplicatedWhenIdAlreadyRegistered() |
 | Menor de edad por HTTP | POST /register con edad menor a MIN_AGE | 200 OK, body UNDERAGE | HTTP | RegistryControllerIT.shouldReturnUnderageWhenPersonIsMinor() |
 | Fallecido por HTTP | POST /register con alive=false | 200 OK, body DEAD | HTTP | RegistryControllerIT.shouldReturnDeadWhenPersonIsNotAlive() |
-| Género fuera del enum | POST /register con "gender":"X" | 400 Bad Request | HTTP | RegistryControllerIT, CONFIRMAR nombre |
+| Género fuera del enum | POST /register con "gender":"X" | 400 Bad Request | HTTP | RegistryControllerIT.shouldReturnBadRequestWhenGenderIsNotValid() |
 | Persona válida contra PostgreSQL real | id=100, edad=30, viva | VALID, persistido y verificado con findById | Testcontainers | RegistryRepositoryPostgresIT.shouldPersistAndRejectDuplicate() |
 | Divergencia de dialecto en PostgreSQL | SELECT "name" FROM registry | Resuelve correctamente | Testcontainers | RegistryRepositoryPostgresIT.shouldResolveQuotedLowercaseIdentifier() |
 | Divergencia de dialecto en H2 | SELECT "name" FROM registry | Falla: Column "name" not found | H2 | RegistryRepositoryH2DialectIT.shouldFailOnQuotedLowercaseIdentifierInH2() |
@@ -95,16 +95,12 @@ El detalle que da sentido a la técnica: en esa misma corrida también fallaron
 cuatro pruebas de `RegistryControllerIT`, pero esas habrían seguido en verde si
 se hubiera actualizado su aserción junto con el cambio de código, porque
 verifican al proveedor contra sí mismo. El pacto no, porque el consumidor sigue
-esperando texto plano. Detalle completo en la página de contract testing.
+esperando texto plano. Detalle completo en [[Contract testing con Pact]].
 
 ## Pendientes
 
-- Las dos pruebas de Mockito marcadas como PENDIENTE aún no están
-  implementadas. Las filas quedan en la matriz como plan acordado, no como
-  cobertura existente.
-- Falta el nombre exacto del método de `RegistryControllerIT` que cubre el caso
-  400. Los otros cuatro nombres de esa clase están confirmados contra la salida
-  de ejecución.
+Las dos pruebas de Mockito marcadas como PENDIENTE aún no están implementadas.
+Las filas quedan en la matriz como plan acordado, no como cobertura existente.
 
 ## Para qué sirve esta matriz
 
