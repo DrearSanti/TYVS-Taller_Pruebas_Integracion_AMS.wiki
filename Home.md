@@ -37,7 +37,7 @@ sistema responde como se espera desde su interfaz pública HTTP.
 
 - [[Tipos de pruebas]]
 - [[Arquitectura limpia]]
-- [[Pruebas de integracion con H2]]
+- [[Pruebas de integración con H2]]
 - [[Pruebas con Mockito]]
 - [[Pruebas de sistema HTTP]]
 - [[Bases de datos reales con Testcontainers]]
