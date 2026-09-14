@@ -10,9 +10,17 @@
 | Límite de edad mínima | id=104, edad=MIN_AGE | VALID | H2 | RegistryIT.shouldRegisterPersonAtMinimumVotingAge() |
 | Identificador no positivo | id=0, resto de datos válidos | INVALID | H2 | RegistryIT.shouldReturnInvalidWhenIdIsNotPositive() |
 | Persona nula | registerVoter(null) | INVALID, sin NullPointerException | H2 | RegistryIT.shouldReturnInvalidWhenPersonIsNull() |
-| Duplicado sin base de datos | el mock indica que el id 7 ya existe | DUPLICATED; save nunca se invoca | Mock | RegistryWithMockTest.shouldReturnDuplicatedWhenRepoSaysExists() |
-| Persona válida se persiste | existsById(8)=false; Person("Luis", 8, 30, MALE, true) | VALID; save(8, ...) se invoca una vez | Mock | PENDIENTE, prueba aún no implementada |
-| Fallo de conexión se traduce | existsById(9) lanza SQLException | RegistryPersistenceException con la SQLException como causa | Mock | PENDIENTE, prueba aún no implementada |
+| Duplicado sin base de datos | el mock indica que el id ya existe | DUPLICATED; save nunca se invoca | Mock | RegistryWithMockTest.shouldReturnDuplicatedWhenRepoSaysExists() |
+| Persona válida se persiste | existsById() devuelve false | VALID; save se invoca una vez | Mock | RegistryWithMockTest.shouldSaveWhenPersonIsValid() |
+| Fallo de persistencia se traduce | el puerto lanza SQLException | RegistryPersistenceException con la causa original | Mock | RegistryWithMockTest.shouldWrapPersistenceFailure() |
+| Rechazo sin tocar el repositorio | persona menor de edad | UNDERAGE; ninguna interacción con el puerto | Mock | RegistryWithMockTest.shouldRejectUnderageWithoutTouchingRepository() |
+| Persona nula sin base de datos | registerVoter(null) | INVALID | Mock | RegistryWithMockTest.shouldReturnInvalidWhenPersonIsNull() |
+| Identificador no positivo sin base de datos | id no positivo | INVALID | Mock | RegistryWithMockTest.shouldReturnInvalidWhenIdIsNotPositive() |
+| Fallecido sin base de datos | alive=false | DEAD | Mock | RegistryWithMockTest.shouldReturnDeadWhenPersonIsNotAlive() |
+| Edad negativa | edad=-1 | INVALID_AGE | Mock | RegistryWithMockTest.shouldReturnInvalidAgeWhenAgeIsNegative() |
+| Edad por encima del máximo | edad mayor que MAX_AGE | INVALID_AGE | Mock | RegistryWithMockTest.shouldReturnInvalidAgeWhenAgeExceedsMaximum() |
+| Valor límite inferior del rango válido | edad=0 | UNDERAGE, no INVALID_AGE | Mock | RegistryWithMockTest.shouldReturnUnderageWhenAgeIsZero() |
+| Valor límite superior del rango válido | edad=MAX_AGE | VALID | Mock | RegistryWithMockTest.shouldAcceptTheMaximumAge() |
 | Registro válido por HTTP | POST /register con {"name":"Ana","id":100,"age":30,"gender":"FEMALE","alive":true} | 200 OK, body VALID | HTTP | RegistryControllerIT.shouldRegisterValidPerson() |
 | Duplicado por HTTP | POST /register dos veces con el mismo id | 200 OK, body DUPLICATED | HTTP | RegistryControllerIT.shouldReturnDuplicatedWhenIdAlreadyRegistered() |
 | Menor de edad por HTTP | POST /register con edad menor a MIN_AGE | 200 OK, body UNDERAGE | HTTP | RegistryControllerIT.shouldReturnUnderageWhenPersonIsMinor() |
@@ -29,17 +37,42 @@
 
 | Resultado | H2 | Mock | HTTP | Testcontainers | Pact |
 |---|---|---|---|---|---|
-| VALID | sí | pendiente | sí | sí | sí |
+| VALID | sí | sí | sí | sí | sí |
 | DUPLICATED | sí | sí | sí | sí | sí |
-| UNDERAGE | sí | no | sí | no | sí |
-| INVALID_AGE | sí | no | no | no | no |
-| DEAD | sí | no | sí | no | no |
-| INVALID | sí | no | no | no | no |
+| UNDERAGE | sí | sí | sí | no | sí |
+| INVALID_AGE | sí | sí | no | no | no |
+| DEAD | sí | sí | sí | no | no |
+| INVALID | sí | sí | no | no | no |
 
-Los seis resultados posibles de `RegisterResult` quedan cubiertos en el nivel de
-integración con H2, que es la capa donde vive la lógica de decisión. Las demás
-técnicas cubren subconjuntos, y esa asimetría es deliberada: cada una existe
-para responder una pregunta distinta, no para replicar la misma verificación.
+Los seis resultados posibles de `RegisterResult` están cubiertos por dos
+técnicas independientes: integración con H2 y dobles de prueba con Mockito. Esa
+redundancia no es desperdicio, porque las dos responden preguntas distintas. El
+mock verifica que el caso de uso colabora correctamente con el puerto; H2
+verifica que los datos quedaron o no quedaron realmente en la tabla. Un INSERT
+mal escrito solo lo detecta la segunda; un `save` invocado cuando no debía, solo
+la primera.
+
+Las técnicas de infraestructura cubren subconjuntos deliberadamente. Pact se
+limita a los tres resultados que le importan al consumidor de certificados, y
+Testcontainers al camino de persistencia, que es donde puede divergir el motor.
+
+## Valores límite cubiertos
+
+Las fronteras del rango de edad se verifican en los dos extremos y en ambos
+lados de cada una:
+
+| Edad | Resultado | Frontera que protege |
+|---|---|---|
+| -1 | INVALID_AGE | por debajo del rango posible |
+| 0 | UNDERAGE | primer valor del rango posible, todavía menor de edad |
+| MIN_AGE | VALID | primer valor que puede votar |
+| MAX_AGE | VALID | último valor del rango posible |
+| mayor que MAX_AGE | INVALID_AGE | por encima del rango posible |
+
+El caso de edad cero es el más informativo: verifica que el orden de las
+validaciones es el correcto. Cero no es menor que cero, así que no cae en
+INVALID_AGE, pero sí es menor que MIN_AGE. Si alguien invirtiera esas dos
+condiciones, este caso lo detectaría.
 
 ## Decisiones de clasificación
 
@@ -50,26 +83,21 @@ Testcontainers, aunque la prueba acompañe conceptualmente a la de PostgreSQL. N
 levanta ningún contenedor: corre en memoria. Clasificarla de otro modo haría que
 la tabla de cobertura contara mal las técnicas realmente empleadas.
 
-### Por qué INVALID solo aparece en H2
+### Por qué INVALID no se prueba por HTTP
 
 INVALID se produce en las dos guardas de entrada del caso de uso: persona nula e
-identificador no positivo. Son las dos primeras condiciones que evalúa
-`registerVoter`, antes de cualquier consulta a la base de datos. Probarlas por
-HTTP no aportaría información distinta, porque en el caso nulo la
-deserialización del JSON fallaría antes de llegar al caso de uso.
-
-La prueba de persona nula es la única de la suite sin sección Arrange ni
-aserción de persistencia: no hay objeto que preparar ni identificador contra el
-cual consultar. Lo que verifica es que la guarda responde con un valor de
-negocio en vez de propagar una NullPointerException hasta la capa de entrega.
+identificador no positivo. En el caso nulo, la deserialización del JSON fallaría
+antes de llegar al caso de uso, así que la prueba HTTP verificaría el manejo de
+peticiones malformadas, no la guarda. El nivel adecuado para esa regla es la
+capa de aplicación, y ahí está cubierta dos veces.
 
 ### Los casos de rechazo asertan en negativo
 
-En todos los casos de H2 que no terminan en VALID, la aserción se acompaña de
-`assertFalse(repo.existsById(...))`. Verificar contra la base de datos real que
-el camino de rechazo no dejó registros es precisamente lo que un mock no puede
-afirmar con la misma confianza, porque el mock responde lo que se le configuró y
-no lo que el motor almacenó.
+En los casos de H2 que no terminan en VALID, la aserción se acompaña de
+`assertFalse(repo.existsById(...))`. En los equivalentes con mock, la aserción
+negativa es `verify(repo, never()).save(...)`. Son dos formas de verificar lo
+mismo desde ángulos distintos: una consulta al motor real, la otra comprueba que
+la interacción nunca ocurrió.
 
 ### Las filas de Pact nombran al consumidor y al proveedor
 
@@ -97,16 +125,11 @@ se hubiera actualizado su aserción junto con el cambio de código, porque
 verifican al proveedor contra sí mismo. El pacto no, porque el consumidor sigue
 esperando texto plano. Detalle completo en [[Contract testing con Pact]].
 
-## Pendientes
-
-Las dos pruebas de Mockito marcadas como PENDIENTE aún no están implementadas.
-Las filas quedan en la matriz como plan acordado, no como cobertura existente.
-
 ## Para qué sirve esta matriz
 
 El valor no está en enumerar las pruebas, que ya están en el código, sino en
 hacer visible qué nivel cubre cada comportamiento. La tabla de cobertura por
 resultado fue la que reveló, en una versión anterior de este documento, que
-INVALID no estaba probado por ninguna técnica pese a ser un caso exigido
+INVALID no estaba probado en el nivel de integración pese a ser un caso exigido
 explícitamente por el enunciado. Leyendo las clases de prueba una por una, ese
 hueco no saltaba a la vista.
